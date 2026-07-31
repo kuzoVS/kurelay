@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.1.0 - 2026-08-01
+
+- Added connection-level round-robin and smooth weighted round-robin balancers.
+- Added per-backend weights, zero-weight maintenance mode and connection failover.
+- Added read-only Remnawave node synchronization with DNS/IP matching.
+- Added Caddy custom-path authentication through `X-Api-Key`.
+- Added capacity-based dynamic weights and offline-node exclusion.
+- Added manual and optional weekly checksum-verified self-updates.
+
+## 1.0.0 - 2026-08-01
+
+- Initial KuzRelay release.
+- Native Go CLI and enrollment API.
+- Isolated FRP server/client pair per route.
+- Public listeners for Realm-style mappings.
+- Loopback allocation for Xray bridge topologies.
+- One-time enrollment tokens with route-name and public-port claims.
+- HTTPS certificate pinning.
+- FRP TLS enforcement and disabled TCP multiplexing.
+- Hardened persistent systemd services.
+- amd64 and arm64 build targets.
