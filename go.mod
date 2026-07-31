@@ -1,3 +1,3 @@
-module github.com/kuzoVS/kurelay
+module github.com/kuzoVS/kuzrelay
 
 go 1.23

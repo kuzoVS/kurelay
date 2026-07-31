@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 - 2026-08-01
+
+- Updated the Go module, installer, updater, badges and documentation after the repository was renamed to `kuzoVS/kuzrelay`.
+
 ## 1.1.0 - 2026-08-01
 
 - Added connection-level round-robin and smooth weighted round-robin balancers.

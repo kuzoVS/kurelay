@@ -14,7 +14,7 @@ for command in curl grep tar sha256sum systemctl; do
 done
 
 FRP_VERSION=${FRP_VERSION:-0.70.1}
-KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.1.0}
+KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.1.1}
 case "$(uname -m)" in
   x86_64|amd64)
     ARCH=amd64
@@ -43,7 +43,7 @@ elif command -v go >/dev/null 2>&1; then
   install -m 755 "$TMP_DIR/kuzrelay" /usr/local/bin/kuzrelay.new
 else
   ASSET="kuzrelay-linux-$ARCH"
-  RELEASE_URL="https://github.com/kuzoVS/kurelay/releases/download/v${KUZRELAY_VERSION}"
+  RELEASE_URL="https://github.com/kuzoVS/kuzrelay/releases/download/v${KUZRELAY_VERSION}"
   curl -fsSL --retry 3 "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
   curl -fsSL --retry 3 "$RELEASE_URL/SHA256SUMS" -o "$TMP_DIR/SHA256SUMS"
   grep "  $ASSET\$" "$TMP_DIR/SHA256SUMS" > "$TMP_DIR/$ASSET.sha256"

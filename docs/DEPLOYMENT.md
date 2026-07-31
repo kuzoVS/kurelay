@@ -3,8 +3,8 @@
 ## Подготовка RU
 
 ```bash
-git clone https://github.com/kuzoVS/kurelay.git
-cd kurelay
+git clone https://github.com/kuzoVS/kuzrelay.git
+cd kuzrelay
 sudo sh install.sh
 sudo kuzrelay api-init RU_PUBLIC_IP
 ```
@@ -30,8 +30,8 @@ kuzrelay api-status
 На каждом EU:
 
 ```bash
-git clone https://github.com/kuzoVS/kurelay.git
-cd kurelay
+git clone https://github.com/kuzoVS/kuzrelay.git
+cd kuzrelay
 sudo sh install.sh
 ```
 

@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	releaseAPI  = "https://api.github.com/repos/kuzoVS/kurelay/releases/latest"
-	releaseBase = "https://github.com/kuzoVS/kurelay/releases/download"
+	releaseAPI  = "https://api.github.com/repos/kuzoVS/kuzrelay/releases/latest"
+	releaseBase = "https://github.com/kuzoVS/kuzrelay/releases/download"
 )
 
 var updateHTTPClient = &http.Client{Timeout: 60 * time.Second}

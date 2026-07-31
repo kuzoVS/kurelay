@@ -8,7 +8,7 @@ Security fixes are provided for the latest published release.
 
 Do not open a public issue containing credentials, tokens, private IP topology, certificates, or production logs.
 
-Use GitHub private vulnerability reporting for `kuzoVS/kurelay` when available. Include:
+Use GitHub private vulnerability reporting for `kuzoVS/kuzrelay` when available. Include:
 
 - affected version and architecture;
 - a minimal reproduction;

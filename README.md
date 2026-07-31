@@ -1,9 +1,9 @@
 # KuzRelay
 
-[![Tests](https://github.com/kuzoVS/kurelay/actions/workflows/tests.yml/badge.svg)](https://github.com/kuzoVS/kurelay/actions/workflows/tests.yml)
-[![Release](https://img.shields.io/github/v/release/kuzoVS/kurelay?display_name=tag)](https://github.com/kuzoVS/kurelay/releases)
+[![Tests](https://github.com/kuzoVS/kuzrelay/actions/workflows/tests.yml/badge.svg)](https://github.com/kuzoVS/kuzrelay/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/kuzoVS/kuzrelay?display_name=tag)](https://github.com/kuzoVS/kuzrelay/releases)
 [![Go](https://img.shields.io/badge/Go-1.23+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
-[![License](https://img.shields.io/github/license/kuzoVS/kurelay)](LICENSE)
+[![License](https://img.shields.io/github/license/kuzoVS/kuzrelay)](LICENSE)
 
 **KuzRelay** — менеджер обратных TCP-туннелей для схемы «один входной RU-сервер → несколько выходных EU-серверов».
 
@@ -72,8 +72,8 @@ Xray RU -> 127.77.0.3:19443 -> frps -> frpc -> EU 127.0.0.1:9443
 На RU и каждом EU:
 
 ```bash
-git clone https://github.com/kuzoVS/kurelay.git
-cd kurelay
+git clone https://github.com/kuzoVS/kuzrelay.git
+cd kuzrelay
 sudo sh install.sh
 kuzrelay doctor
 ```
