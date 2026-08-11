@@ -14,7 +14,7 @@ for command in curl grep tar sha256sum systemctl; do
 done
 
 FRP_VERSION=${FRP_VERSION:-0.70.1}
-KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.1.1}
+KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.2.0}
 case "$(uname -m)" in
   x86_64|amd64)
     ARCH=amd64
