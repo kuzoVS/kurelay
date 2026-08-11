@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const version = "1.1.1"
+const version = "1.2.0"
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
@@ -80,6 +80,7 @@ type Balancer struct {
 	ListenPort       int               `json:"listen_port"`
 	Backends         []string          `json:"backends"`
 	DialTimeout      int               `json:"dial_timeout_seconds"`
+	ProxyProtocol    bool              `json:"proxy_protocol,omitempty"`
 	Policy           string            `json:"policy,omitempty"`
 	Weights          map[string]int    `json:"weights,omitempty"`
 	RemnawaveNodes   map[string]string `json:"remnawave_nodes,omitempty"`
@@ -148,14 +149,15 @@ func (b Balancer) validate() error {
 func (b Balancer) listen() string { return formatEndpoint(b.ListenHost, b.ListenPort) }
 
 type Relay struct {
-	Name        string `json:"name"`
-	EntryHost   string `json:"entry_host"`
-	ControlPort int    `json:"control_port"`
-	ListenHost  string `json:"listen_host"`
-	ListenPort  int    `json:"listen_port"`
-	TargetHost  string `json:"target_host"`
-	TargetPort  int    `json:"target_port"`
-	AuthToken   string `json:"auth_token"`
+	Name          string `json:"name"`
+	EntryHost     string `json:"entry_host"`
+	ControlPort   int    `json:"control_port"`
+	ListenHost    string `json:"listen_host"`
+	ListenPort    int    `json:"listen_port"`
+	TargetHost    string `json:"target_host"`
+	TargetPort    int    `json:"target_port"`
+	AuthToken     string `json:"auth_token"`
+	ProxyProtocol bool   `json:"proxy_protocol,omitempty"`
 }
 
 func (r Relay) validate() error {

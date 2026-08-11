@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -263,7 +264,7 @@ func serveBalancer(b Balancer) error {
 	if policy == "" {
 		policy = "round-robin"
 	}
-	log.Printf("balancer=%s listen=%s policy=%s backends=%v weights=%v", b.Name, b.listen(), policy, b.Backends, b.Weights)
+	log.Printf("balancer=%s listen=%s policy=%s backends=%v weights=%v proxy_protocol=%t", b.Name, b.listen(), policy, b.Backends, b.Weights, b.ProxyProtocol)
 	router := newBackendRouter(b)
 	for {
 		client, err := listener.Accept()
@@ -271,6 +272,7 @@ func serveBalancer(b Balancer) error {
 			return err
 		}
 		go func() {
+			defer client.Close()
 			backend, selected, err := router.dial()
 			if err != nil {
 				log.Printf("balancer=%s client=%s error=%v", b.Name, client.RemoteAddr(), err)
@@ -278,9 +280,54 @@ func serveBalancer(b Balancer) error {
 				return
 			}
 			log.Printf("balancer=%s client=%s backend=%s", b.Name, client.RemoteAddr(), selected)
+			if b.ProxyProtocol {
+				if err := writeProxyV2Header(backend, client.RemoteAddr(), client.LocalAddr()); err != nil {
+					log.Printf("balancer=%s client=%s backend=%s proxy_protocol_error=%v", b.Name, client.RemoteAddr(), selected, err)
+					_ = backend.Close()
+					return
+				}
+			}
 			proxyConnections(client, backend)
 		}()
 	}
+}
+
+func writeProxyV2Header(destination io.Writer, sourceAddr, destinationAddr net.Addr) error {
+	source, sourceOK := sourceAddr.(*net.TCPAddr)
+	target, targetOK := destinationAddr.(*net.TCPAddr)
+	if !sourceOK || !targetOK {
+		return errors.New("PROXY protocol requires TCP addresses")
+	}
+
+	header := []byte("\r\n\r\n\x00\r\nQUIT\n")
+	header = append(header, 0x21) // Version 2, PROXY command.
+	sourceIP, targetIP := source.IP.To4(), target.IP.To4()
+	if sourceIP != nil && targetIP != nil {
+		header = append(header, 0x11, 0x00, 0x0c)
+		header = append(header, sourceIP...)
+		header = append(header, targetIP...)
+	} else {
+		sourceIP, targetIP = source.IP.To16(), target.IP.To16()
+		if sourceIP == nil || targetIP == nil {
+			return errors.New("PROXY protocol received an invalid IP address")
+		}
+		header = append(header, 0x21, 0x00, 0x24)
+		header = append(header, sourceIP...)
+		header = append(header, targetIP...)
+	}
+	ports := make([]byte, 4)
+	binary.BigEndian.PutUint16(ports[0:2], uint16(source.Port))
+	binary.BigEndian.PutUint16(ports[2:4], uint16(target.Port))
+	header = append(header, ports...)
+
+	written, err := destination.Write(header)
+	if err != nil {
+		return err
+	}
+	if written != len(header) {
+		return io.ErrShortWrite
+	}
+	return nil
 }
 
 func proxyConnections(left, right net.Conn) {

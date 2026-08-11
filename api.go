@@ -423,7 +423,7 @@ func pinnedEnroll(apiURL, fingerprint, token, name string, replace bool) (enroll
 	return response, nil
 }
 
-func joinAPI(m *Manager, name, apiURL, token, fingerprint, targetHost string, targetPort, shards int, replace bool) ([]Relay, error) {
+func joinAPI(m *Manager, name, apiURL, token, fingerprint, targetHost string, targetPort, shards int, proxyProtocol, replace bool) ([]Relay, error) {
 	if shards < 1 || shards > 32 {
 		return nil, errors.New("shards must be between 1 and 32")
 	}
@@ -440,7 +440,7 @@ func joinAPI(m *Manager, name, apiURL, token, fingerprint, targetHost string, ta
 		if err != nil {
 			return nil, err
 		}
-		relay := Relay{Name: routeName, EntryHost: enrollment.EntryHost, ControlPort: enrollment.ControlPort, ListenHost: enrollment.ListenHost, ListenPort: enrollment.ListenPort, TargetHost: targetHost, TargetPort: targetPort, AuthToken: enrollment.AuthToken}
+		relay := Relay{Name: routeName, EntryHost: enrollment.EntryHost, ControlPort: enrollment.ControlPort, ListenHost: enrollment.ListenHost, ListenPort: enrollment.ListenPort, TargetHost: targetHost, TargetPort: targetPort, AuthToken: enrollment.AuthToken, ProxyProtocol: proxyProtocol}
 		if err := m.addRelay(relay, true, replace); err != nil {
 			return nil, err
 		}

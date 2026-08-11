@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"net"
 	"testing"
 )
@@ -73,6 +75,28 @@ func TestSmoothWeightedRoundRobin(t *testing.T) {
 	})
 	if got := router.order(); len(got) != 1 || got[0] != second {
 		t.Fatalf("disabled backend was selected: %v", got)
+	}
+}
+
+func TestProxyV2HeaderCarriesClientAddress(t *testing.T) {
+	var output bytes.Buffer
+	source := &net.TCPAddr{IP: net.ParseIP("198.51.100.27"), Port: 54321}
+	target := &net.TCPAddr{IP: net.ParseIP("192.0.2.10"), Port: 25570}
+	if err := writeProxyV2Header(&output, source, target); err != nil {
+		t.Fatal(err)
+	}
+	header := output.Bytes()
+	if len(header) != 28 || !bytes.Equal(header[:12], []byte("\r\n\r\n\x00\r\nQUIT\n")) {
+		t.Fatalf("invalid PROXY v2 header: %x", header)
+	}
+	if header[12] != 0x21 || header[13] != 0x11 || binary.BigEndian.Uint16(header[14:16]) != 12 {
+		t.Fatalf("invalid PROXY v2 metadata: %x", header[12:16])
+	}
+	if !net.IP(header[16:20]).Equal(source.IP) || !net.IP(header[20:24]).Equal(target.IP) {
+		t.Fatalf("invalid PROXY v2 addresses: %v %v", net.IP(header[16:20]), net.IP(header[20:24]))
+	}
+	if binary.BigEndian.Uint16(header[24:26]) != uint16(source.Port) || binary.BigEndian.Uint16(header[26:28]) != uint16(target.Port) {
+		t.Fatalf("invalid PROXY v2 ports: %x", header[24:28])
 	}
 }
 

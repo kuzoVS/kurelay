@@ -32,7 +32,7 @@ func TestPortRangeValidation(t *testing.T) {
 
 func TestRelayRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.json")
-	want := Relay{Name: "nl", EntryHost: "192.0.2.10", ControlPort: 20000, ListenHost: "127.77.0.2", ListenPort: 19443, TargetHost: "127.0.0.1", TargetPort: 9443, AuthToken: strings.Repeat("x", 48)}
+	want := Relay{Name: "nl", EntryHost: "192.0.2.10", ControlPort: 20000, ListenHost: "127.77.0.2", ListenPort: 19443, TargetHost: "127.0.0.1", TargetPort: 9443, AuthToken: strings.Repeat("x", 48), ProxyProtocol: true}
 	if err := atomicJSON(path, want, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestFRPConfigsDisableTCPMux(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newManager(paths)
-	relay := Relay{Name: "nl", EntryHost: "192.0.2.10", ControlPort: 20000, ListenHost: "127.77.0.2", ListenPort: 19443, TargetHost: "127.0.0.1", TargetPort: 9443, AuthToken: strings.Repeat("s", 48)}
+	relay := Relay{Name: "nl", EntryHost: "192.0.2.10", ControlPort: 20000, ListenHost: "127.77.0.2", ListenPort: 19443, TargetHost: "127.0.0.1", TargetPort: 9443, AuthToken: strings.Repeat("s", 48), ProxyProtocol: true}
 	route := EntryRoute{Name: "nl", ListenHost: "127.77.0.2", ListenPort: 19443, ControlPort: 20000, AuthToken: relay.AuthToken}
 	if err := m.writeFRPCConfig(relay); err != nil {
 		t.Fatal(err)
@@ -76,8 +76,19 @@ func TestFRPConfigsDisableTCPMux(t *testing.T) {
 	if !strings.Contains(client, "localPort = 9443") || !strings.Contains(client, "remotePort = 19443") {
 		t.Fatal("client mapping is missing")
 	}
+	if !strings.Contains(client, `transport.proxyProtocolVersion = "v2"`) {
+		t.Fatal("PROXY protocol v2 was not enabled")
+	}
 	if !strings.Contains(server, `proxyBindAddr = "127.77.0.2"`) {
 		t.Fatal("server loopback bind is missing")
+	}
+	relay.Name = "plain"
+	relay.ProxyProtocol = false
+	if err := m.writeFRPCConfig(relay); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(mustRead(t, paths.frpcConfig("plain")), "proxyProtocolVersion") {
+		t.Fatal("PROXY protocol was enabled by default")
 	}
 }
 

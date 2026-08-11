@@ -116,6 +116,10 @@ func (m *Manager) entries() ([]EntryRoute, error) {
 }
 
 func (m *Manager) writeFRPCConfig(relay Relay) error {
+	proxyProtocol := ""
+	if relay.ProxyProtocol {
+		proxyProtocol = "transport.proxyProtocolVersion = \"v2\"\n"
+	}
 	config := fmt.Sprintf(`serverAddr = %s
 serverPort = %d
 auth.method = "token"
@@ -131,8 +135,9 @@ type = "tcp"
 localIP = %s
 localPort = %d
 remotePort = %d
+%s
 `, tomlString(relay.EntryHost), relay.ControlPort, tomlString(relay.AuthToken),
-		tomlString(relay.Name), tomlString(relay.TargetHost), relay.TargetPort, relay.ListenPort)
+		tomlString(relay.Name), tomlString(relay.TargetHost), relay.TargetPort, relay.ListenPort, proxyProtocol)
 	return atomicWrite(m.paths.frpcConfig(relay.Name), []byte(config), 0o600)
 }
 

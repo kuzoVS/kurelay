@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 - 2026-08-09
+
+- Added optional per-route PROXY Protocol v2 support for preserving client source addresses.
+- Added `--proxy-protocol` to `api-token`, `join`, direct `add`, and balancer workflows.
+
 ## 1.1.1 - 2026-08-01
 
 - Updated the Go module, installer, updater, badges and documentation after the repository was renamed to `kuzoVS/kuzrelay`.

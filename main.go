@@ -47,9 +47,13 @@ func requireArgs(args []string, count int, usage string) error {
 	return nil
 }
 
-func printJoinCommand(apiURL, token, fingerprint, name string, targetPort int) {
+func printJoinCommand(apiURL, token, fingerprint, name string, targetPort int, proxyProtocol bool) {
+	option := ""
+	if proxyProtocol {
+		option = " --proxy-protocol"
+	}
 	fmt.Println("Run on the exit server:")
-	fmt.Printf("kuzrelay join %s %s %s %s %d\n", name, apiURL, token, fingerprint, targetPort)
+	fmt.Printf("kuzrelay join%s %s %s %s %s %d\n", option, name, apiURL, token, fingerprint, targetPort)
 }
 
 func runCLI(m *Manager, args []string) error {
@@ -224,7 +228,7 @@ func runCLI(m *Manager, args []string) error {
 		}
 		fmt.Println("API ready:", apiURL)
 		fmt.Println("SHA256 fingerprint:", fingerprint)
-		printJoinCommand(apiURL, token, fingerprint, "EXIT_NAME", 9443)
+		printJoinCommand(apiURL, token, fingerprint, "EXIT_NAME", 9443, false)
 		return nil
 	case "api-token":
 		flags := flag.NewFlagSet(command, flag.ContinueOnError)
@@ -233,6 +237,7 @@ func runCLI(m *Manager, args []string) error {
 		name := flags.String("name", "EXIT_NAME", "exit name")
 		targetPort := flags.Int("target-port", 9443, "exit target port")
 		publicPort := flags.Int("public-port", 0, "public TCP listener port on entry")
+		proxyProtocol := flags.Bool("proxy-protocol", false, "preserve client IP with PROXY protocol v2")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
@@ -270,7 +275,7 @@ func runCLI(m *Manager, args []string) error {
 		if err != nil {
 			return err
 		}
-		printJoinCommand(fmt.Sprintf("https://%s:%d", config.AdvertiseHost, config.BindPort), token, fingerprint, *name, *targetPort)
+		printJoinCommand(fmt.Sprintf("https://%s:%d", config.AdvertiseHost, config.BindPort), token, fingerprint, *name, *targetPort, *proxyProtocol)
 		return nil
 	case "api-info":
 		config, err := loadAPIConfig(m.paths)
@@ -306,6 +311,7 @@ func runCLI(m *Manager, args []string) error {
 		targetHost := flags.String("target-host", "127.0.0.1", "local target host")
 		shards := flags.Int("shards", 1, "independent routes")
 		replace := flags.Bool("replace", false, "replace route")
+		proxyProtocol := flags.Bool("proxy-protocol", false, "preserve client IP with PROXY protocol v2")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
@@ -316,7 +322,7 @@ func runCLI(m *Manager, args []string) error {
 		if err != nil {
 			return err
 		}
-		relays, err := joinAPI(m, flags.Args()[0], flags.Args()[1], flags.Args()[2], flags.Args()[3], *targetHost, targetPort, *shards, *replace)
+		relays, err := joinAPI(m, flags.Args()[0], flags.Args()[1], flags.Args()[2], flags.Args()[3], *targetHost, targetPort, *shards, *proxyProtocol, *replace)
 		if err != nil {
 			return err
 		}
@@ -359,6 +365,7 @@ func runCLI(m *Manager, args []string) error {
 		target := flags.String("target", "127.0.0.1:9443", "local target")
 		noStart := flags.Bool("no-start", false, "do not start")
 		replace := flags.Bool("replace", false, "replace")
+		proxyProtocol := flags.Bool("proxy-protocol", false, "preserve client IP with PROXY protocol v2")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
@@ -380,12 +387,13 @@ func runCLI(m *Manager, args []string) error {
 		if err != nil {
 			return err
 		}
-		relay := Relay{Name: flags.Args()[0], EntryHost: flags.Args()[1], ControlPort: controlPort, ListenHost: listenHost, ListenPort: listenPort, TargetHost: targetHost, TargetPort: targetPort, AuthToken: flags.Args()[3]}
+		relay := Relay{Name: flags.Args()[0], EntryHost: flags.Args()[1], ControlPort: controlPort, ListenHost: listenHost, ListenPort: listenPort, TargetHost: targetHost, TargetPort: targetPort, AuthToken: flags.Args()[3], ProxyProtocol: *proxyProtocol}
 		return m.addRelay(relay, !*noStart, *replace)
 	case "balance-add":
 		flags := flag.NewFlagSet(command, flag.ContinueOnError)
 		timeout := flags.Int("dial-timeout", 3, "backend dial timeout seconds")
 		replace := flags.Bool("replace", false, "replace balancer")
+		proxyProtocol := flags.Bool("proxy-protocol", false, "preserve client IP with PROXY protocol v2")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
@@ -404,7 +412,7 @@ func runCLI(m *Manager, args []string) error {
 			}
 			backends = append(backends, formatEndpoint(host, port))
 		}
-		balancer := Balancer{Name: flags.Args()[0], ListenHost: listenHost, ListenPort: listenPort, Backends: backends, DialTimeout: *timeout}
+		balancer := Balancer{Name: flags.Args()[0], ListenHost: listenHost, ListenPort: listenPort, Backends: backends, DialTimeout: *timeout, ProxyProtocol: *proxyProtocol}
 		if err := m.addBalancer(balancer, *replace); err != nil {
 			return err
 		}
