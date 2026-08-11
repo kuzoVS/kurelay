@@ -126,6 +126,7 @@ auth.method = "token"
 auth.token = %s
 transport.protocol = "tcp"
 transport.tcpMux = false
+transport.poolCount = 128
 transport.tls.enable = true
 loginFailExit = true
 
@@ -148,6 +149,7 @@ proxyBindAddr = %s
 auth.method = "token"
 auth.token = %s
 transport.tcpMux = false
+transport.maxPoolCount = 10000
 transport.tls.force = true
 `, route.ControlPort, tomlString(route.ListenHost), tomlString(route.AuthToken))
 	return atomicWrite(m.paths.frpsConfig(route.Name), []byte(config), 0o600)

@@ -73,6 +73,12 @@ func TestFRPConfigsDisableTCPMux(t *testing.T) {
 	if !strings.Contains(client, "transport.tls.enable = true") || !strings.Contains(server, "transport.tls.force = true") {
 		t.Fatal("FRP transport TLS was not enforced")
 	}
+	if !strings.Contains(client, "transport.poolCount = 128") {
+		t.Fatal("FRP client connection pool was not configured")
+	}
+	if !strings.Contains(server, "transport.maxPoolCount = 10000") {
+		t.Fatal("FRP server connection pool limit was not configured")
+	}
 	if !strings.Contains(client, "localPort = 9443") || !strings.Contains(client, "remotePort = 19443") {
 		t.Fatal("client mapping is missing")
 	}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 - 2026-08-11
+
+- Raised the FRP server work-connection pool limit for high-concurrency relays.
+- Added a 128-connection warm pool per route to absorb connection bursts.
+
 ## 1.2.0 - 2026-08-09
 
 - Added optional per-route PROXY Protocol v2 support for preserving client source addresses.
