@@ -78,6 +78,27 @@ func TestSmoothWeightedRoundRobin(t *testing.T) {
 	}
 }
 
+func TestPriorityRouterAlwaysStartsWithFirstBackend(t *testing.T) {
+	first := testListener(t)
+	defer first.Close()
+	second := testListener(t)
+	defer second.Close()
+	router := newBackendRouter(Balancer{
+		Policy: "priority", Backends: []string{first.Addr().String(), second.Addr().String()},
+		Weights: map[string]int{first.Addr().String(): 1, second.Addr().String(): 1}, DialTimeout: 1,
+	})
+	for index := 0; index < 10; index++ {
+		connection, selected, err := router.dial()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = connection.Close()
+		if selected != first.Addr().String() {
+			t.Fatalf("priority router selected %s, want %s", selected, first.Addr())
+		}
+	}
+}
+
 func TestProxyV2HeaderCarriesClientAddress(t *testing.T) {
 	var output bytes.Buffer
 	source := &net.TCPAddr{IP: net.ParseIP("198.51.100.27"), Port: 54321}

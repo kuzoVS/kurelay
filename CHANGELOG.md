@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 - 2026-08-24
+
+- Added latency-first Remnawave auto-selection with parallel ICMP probes.
+- Added strict priority routing: the lowest-latency node is filled to its configured online-user capacity before moving to the next node.
+- Kept lower-priority active nodes as connection failover targets.
+- Added a 5 ms ordering hysteresis and stable fallback ordering when ICMP is unavailable.
+- Added `--selection capacity` to retain capacity-weighted round-robin behavior.
+
 ## 1.2.1 - 2026-08-11
 
 - Raised the FRP server work-connection pool limit for high-concurrency relays.

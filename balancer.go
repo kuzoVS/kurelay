@@ -207,7 +207,9 @@ func (r *backendRouter) order() []string {
 		return nil
 	}
 	selectedPosition := 0
-	if r.policy == "weighted-round-robin" {
+	if r.policy == "priority" {
+		selectedPosition = 0
+	} else if r.policy == "weighted-round-robin" {
 		total, selectedIndex := 0, available[0]
 		for _, index := range available {
 			r.backends[index].current += r.backends[index].weight

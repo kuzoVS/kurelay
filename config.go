@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const version = "1.2.1"
+const version = "1.3.0"
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
@@ -75,17 +75,19 @@ func (p Paths) ensure() error {
 }
 
 type Balancer struct {
-	Name             string            `json:"name"`
-	ListenHost       string            `json:"listen_host"`
-	ListenPort       int               `json:"listen_port"`
-	Backends         []string          `json:"backends"`
-	DialTimeout      int               `json:"dial_timeout_seconds"`
-	ProxyProtocol    bool              `json:"proxy_protocol,omitempty"`
-	Policy           string            `json:"policy,omitempty"`
-	Weights          map[string]int    `json:"weights,omitempty"`
-	RemnawaveNodes   map[string]string `json:"remnawave_nodes,omitempty"`
-	RemnawaveManaged bool              `json:"remnawave_managed,omitempty"`
-	UserCapacity     int               `json:"user_capacity,omitempty"`
+	Name               string            `json:"name"`
+	ListenHost         string            `json:"listen_host"`
+	ListenPort         int               `json:"listen_port"`
+	Backends           []string          `json:"backends"`
+	DialTimeout        int               `json:"dial_timeout_seconds"`
+	ProxyProtocol      bool              `json:"proxy_protocol,omitempty"`
+	Policy             string            `json:"policy,omitempty"`
+	Weights            map[string]int    `json:"weights,omitempty"`
+	RemnawaveNodes     map[string]string `json:"remnawave_nodes,omitempty"`
+	RemnawaveManaged   bool              `json:"remnawave_managed,omitempty"`
+	UserCapacity       int               `json:"user_capacity,omitempty"`
+	RemnawaveSelection string            `json:"remnawave_selection,omitempty"`
+	PingTimeoutMS      int               `json:"ping_timeout_ms,omitempty"`
 }
 
 func (b Balancer) validate() error {
@@ -116,8 +118,8 @@ func (b Balancer) validate() error {
 	if b.DialTimeout < 1 || b.DialTimeout > 60 {
 		return errors.New("dial timeout must be between 1 and 60 seconds")
 	}
-	if b.Policy != "" && b.Policy != "round-robin" && b.Policy != "weighted-round-robin" {
-		return errors.New("policy must be round-robin or weighted-round-robin")
+	if b.Policy != "" && b.Policy != "round-robin" && b.Policy != "weighted-round-robin" && b.Policy != "priority" {
+		return errors.New("policy must be round-robin, weighted-round-robin or priority")
 	}
 	for backend, weight := range b.Weights {
 		if !seen[backend] {
@@ -141,6 +143,12 @@ func (b Balancer) validate() error {
 		}
 		if b.UserCapacity < 1 || b.UserCapacity > 1000000 {
 			return errors.New("user capacity must be between 1 and 1000000")
+		}
+		if b.RemnawaveSelection != "" && b.RemnawaveSelection != "latency-first" && b.RemnawaveSelection != "capacity" {
+			return errors.New("Remnawave selection must be latency-first or capacity")
+		}
+		if b.PingTimeoutMS != 0 && (b.PingTimeoutMS < 100 || b.PingTimeoutMS > 10000) {
+			return errors.New("ping timeout must be between 100 and 10000 milliseconds")
 		}
 	}
 	return nil

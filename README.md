@@ -209,6 +209,8 @@ kuzrelay balance-weight reality-pool \
 
 KuzRelay получает `address`, `isConnected`, `isDisabled` и `usersOnline` через read-only `GET /api/nodes`. Панельные ноды, которых нет в выбранной relay-группе, игнорируются и автоматически не добавляются.
 
+Автовыбор Remnawave по умолчанию работает в режиме `latency-first`: активные ноды с незаполненной ёмкостью сортируются по ICMP RTT, и новые соединения сначала заполняют лучшую ноду. Остальные активные ноды остаются резервом. Прежний режим распределения по свободной ёмкости включается параметром `--selection capacity`.
+
 ```bash
 read -rsp 'Remnawave token: ' REMNAWAVE_API_TOKEN; echo
 export REMNAWAVE_API_TOKEN

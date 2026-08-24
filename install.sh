@@ -6,7 +6,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-for command in curl grep tar sha256sum systemctl; do
+for command in curl grep ping tar sha256sum systemctl; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Missing required command: $command" >&2
     exit 1
@@ -14,7 +14,7 @@ for command in curl grep tar sha256sum systemctl; do
 done
 
 FRP_VERSION=${FRP_VERSION:-0.70.1}
-KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.2.1}
+KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.3.0}
 case "$(uname -m)" in
   x86_64|amd64)
     ARCH=amd64

@@ -130,6 +130,8 @@ func runCLI(m *Manager, args []string) error {
 	case "balance-remnawave":
 		flags := flag.NewFlagSet(command, flag.ContinueOnError)
 		capacity := flags.Int("capacity-users", 1000, "online-user capacity per backend")
+		selection := flags.String("selection", "latency-first", "selection mode: latency-first or capacity")
+		pingTimeout := flags.Duration("ping-timeout", 1500*time.Millisecond, "ICMP latency probe timeout")
 		noSync := flags.Bool("no-sync", false, "save mapping without immediate sync")
 		if err := flags.Parse(args); err != nil {
 			return err
@@ -149,7 +151,7 @@ func runCLI(m *Manager, args []string) error {
 			}
 			mappings[formatEndpoint(host, port)] = parts[1]
 		}
-		if err := m.configureRemnawaveBalancer(flags.Args()[0], *capacity, mappings); err != nil {
+		if err := m.configureRemnawaveBalancer(flags.Args()[0], *capacity, *selection, *pingTimeout, mappings); err != nil {
 			return err
 		}
 		if *noSync {
@@ -614,7 +616,7 @@ func runCLI(m *Manager, args []string) error {
 		return err
 	case "doctor":
 		failed := false
-		checks := []string{"systemctl", "journalctl", "curl", "tar", "sha256sum"}
+		checks := []string{"systemctl", "journalctl", "curl", "ping", "tar", "sha256sum"}
 		for _, binary := range checks {
 			path, err := exec.LookPath(binary)
 			ok := err == nil
