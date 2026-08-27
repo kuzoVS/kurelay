@@ -426,7 +426,7 @@ func (m *Manager) syncRemnawaveBalancer(name string, nodes []RemnawaveNode, dryR
 		if err := atomicJSON(m.paths.balancer(name), balancer, 0o600); err != nil {
 			return report, err
 		}
-		if _, err := runCommand(false, "systemctl", "restart", balancerUnitName(name)); err != nil {
+		if _, err := runCommand(false, "systemctl", "kill", "--kill-who=main", "--signal=HUP", balancerUnitName(name)); err != nil {
 			return report, err
 		}
 	}

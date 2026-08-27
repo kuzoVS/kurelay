@@ -8,7 +8,9 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -151,7 +153,7 @@ func (m *Manager) setBalancerWeights(name string, weights map[string]int) error 
 	if err := atomicJSON(m.paths.balancer(name), balancer, 0o600); err != nil {
 		return err
 	}
-	_, err = runCommand(false, "systemctl", "restart", balancerUnitName(name))
+	_, err = runCommand(false, "systemctl", "kill", "--kill-who=main", "--signal=HUP", balancerUnitName(name))
 	return err
 }
 
@@ -179,6 +181,12 @@ type backendRouter struct {
 }
 
 func newBackendRouter(b Balancer) *backendRouter {
+	router := &backendRouter{}
+	router.update(b)
+	return router
+}
+
+func (r *backendRouter) update(b Balancer) {
 	targets := make([]backendTarget, 0, len(b.Backends))
 	for _, endpoint := range b.Backends {
 		weight := 1
@@ -191,7 +199,12 @@ func newBackendRouter(b Balancer) *backendRouter {
 	if policy == "" {
 		policy = "round-robin"
 	}
-	return &backendRouter{policy: policy, backends: targets, timeout: time.Duration(b.DialTimeout) * time.Second}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.policy = policy
+	r.backends = targets
+	r.next = 0
+	r.timeout = time.Duration(b.DialTimeout) * time.Second
 }
 
 func (r *backendRouter) order() []string {
@@ -242,9 +255,12 @@ func (r *backendRouter) dial() (net.Conn, string, error) {
 	if len(ordered) == 0 {
 		return nil, "", errors.New("no enabled backends")
 	}
+	r.mu.Lock()
+	timeout := r.timeout
+	r.mu.Unlock()
 	var failures []error
 	for _, backend := range ordered {
-		connection, err := net.DialTimeout("tcp", backend, r.timeout)
+		connection, err := net.DialTimeout("tcp", backend, timeout)
 		if err == nil {
 			return connection, backend, nil
 		}
@@ -253,7 +269,7 @@ func (r *backendRouter) dial() (net.Conn, string, error) {
 	return nil, "", errors.Join(failures...)
 }
 
-func serveBalancer(b Balancer) error {
+func serveBalancer(b Balancer, reload func() (Balancer, error)) error {
 	if err := b.validate(); err != nil {
 		return err
 	}
@@ -268,6 +284,28 @@ func serveBalancer(b Balancer) error {
 	}
 	log.Printf("balancer=%s listen=%s policy=%s backends=%v weights=%v proxy_protocol=%t", b.Name, b.listen(), policy, b.Backends, b.Weights, b.ProxyProtocol)
 	router := newBackendRouter(b)
+	reloadSignals := make(chan os.Signal, 1)
+	signal.Notify(reloadSignals, syscall.Signal(1))
+	defer signal.Stop(reloadSignals)
+	go func() {
+		for range reloadSignals {
+			updated, err := reload()
+			if err != nil {
+				log.Printf("balancer=%s reload_error=%v", b.Name, err)
+				continue
+			}
+			if updated.listen() != b.listen() || updated.ProxyProtocol != b.ProxyProtocol {
+				log.Printf("balancer=%s reload_error=listener or proxy protocol change requires restart", b.Name)
+				continue
+			}
+			router.update(updated)
+			updatedPolicy := updated.Policy
+			if updatedPolicy == "" {
+				updatedPolicy = "round-robin"
+			}
+			log.Printf("balancer=%s reloaded policy=%s backends=%v weights=%v", b.Name, updatedPolicy, updated.Backends, updated.Weights)
+		}
+	}()
 	for {
 		client, err := listener.Accept()
 		if err != nil {

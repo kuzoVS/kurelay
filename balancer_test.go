@@ -99,6 +99,24 @@ func TestPriorityRouterAlwaysStartsWithFirstBackend(t *testing.T) {
 	}
 }
 
+func TestBackendRouterHotUpdate(t *testing.T) {
+	first, second := "127.0.0.1:10001", "127.0.0.1:10002"
+	router := newBackendRouter(Balancer{
+		Policy: "priority", Backends: []string{first, second},
+		Weights: map[string]int{first: 1, second: 1}, DialTimeout: 1,
+	})
+	if got := router.order(); got[0] != first {
+		t.Fatalf("initial priority is %v", got)
+	}
+	router.update(Balancer{
+		Policy: "priority", Backends: []string{second, first},
+		Weights: map[string]int{first: 1, second: 1}, DialTimeout: 2,
+	})
+	if got := router.order(); got[0] != second {
+		t.Fatalf("reloaded priority is %v", got)
+	}
+}
+
 func TestProxyV2HeaderCarriesClientAddress(t *testing.T) {
 	var output bytes.Buffer
 	source := &net.TCPAddr{IP: net.ParseIP("198.51.100.27"), Port: 54321}

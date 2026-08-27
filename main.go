@@ -431,7 +431,7 @@ func runCLI(m *Manager, args []string) error {
 		if err != nil {
 			return err
 		}
-		return serveBalancer(balancer)
+		return serveBalancer(balancer, func() (Balancer, error) { return m.loadBalancer(args[0]) })
 	case "balance-weight":
 		if len(args) < 2 {
 			return errors.New("usage: kuzrelay balance-weight NAME BACKEND=WEIGHT...")

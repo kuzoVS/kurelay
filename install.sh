@@ -14,7 +14,7 @@ for command in curl grep ping tar sha256sum systemctl; do
 done
 
 FRP_VERSION=${FRP_VERSION:-0.70.1}
-KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.3.0}
+KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.3.1}
 case "$(uname -m)" in
   x86_64|amd64)
     ARCH=amd64

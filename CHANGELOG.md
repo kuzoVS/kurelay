@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 - 2026-08-27
+
+- Replaced Remnawave-triggered balancer restarts with in-process SIGHUP reloads.
+- Existing proxied TCP sessions now survive priority and weight updates.
+- Manual `balance-weight` updates use the same connection-preserving reload path.
+
 ## 1.3.0 - 2026-08-24
 
 - Added latency-first Remnawave auto-selection with parallel ICMP probes.
