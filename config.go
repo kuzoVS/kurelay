@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const version = "1.3.1"
+const version = "1.4.0"
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 

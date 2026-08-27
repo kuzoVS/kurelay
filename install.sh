@@ -14,7 +14,7 @@ for command in curl grep ping tar sha256sum systemctl; do
 done
 
 FRP_VERSION=${FRP_VERSION:-0.70.1}
-KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.3.1}
+KUZRELAY_VERSION=${KUZRELAY_VERSION:-1.4.0}
 case "$(uname -m)" in
   x86_64|amd64)
     ARCH=amd64
@@ -65,3 +65,6 @@ mv -f /opt/frp/frps.new /opt/frp/frps
 
 echo "Installed: $(kuzrelay --version), FRP $(/opt/frp/frpc --version)"
 echo "Entry setup: kuzrelay api-init ENTRY_PUBLIC_IP"
+if [ -d /etc/kuzrelay ]; then
+  echo "Existing routes: run 'kuzrelay refresh --restart' once to apply updated transport settings"
+fi

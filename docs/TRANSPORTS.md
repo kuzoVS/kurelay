@@ -9,6 +9,16 @@ placing every proxied connection into one outer TCP stream. The tradeoff is more
 handshakes, which is appropriate for long-lived Xray connections and makes failure isolation
 clearer.
 
+Generated routes use 30-second TCP keepalive, a five-second control dial timeout, and a TCP health
+check of the local Xray listener every ten seconds. Three consecutive failed checks remove the
+proxy until the backend recovers. These checks detect dead sockets and stopped local services; they
+cannot preserve an already established user stream across a complete RU-EU path failure.
+
+Public KuzRelay balancers use a short exponential circuit breaker after backend dial failures. A
+failed preferred backend is moved behind healthy alternatives, while periodic one-minute metrics
+report active sessions, accepted connections, dial failures, copy errors, and byte counters without
+writing one success record per connection.
+
 ## Security model
 
 - Each route receives an independent random FRP token.

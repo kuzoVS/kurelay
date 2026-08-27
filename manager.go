@@ -115,6 +115,59 @@ func (m *Manager) entries() ([]EntryRoute, error) {
 	return jsonFiles(m.paths.entries(), func(r EntryRoute) error { return r.validate() })
 }
 
+func (m *Manager) refreshManagedFiles(restart bool) (int, int, int, error) {
+	relays, err := m.relays()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	entries, err := m.entries()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	balancers, err := m.balancers()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	units := make([]string, 0, len(relays)+len(entries)+len(balancers))
+	for _, relay := range relays {
+		if err := m.writeFRPCConfig(relay); err != nil {
+			return 0, 0, 0, err
+		}
+		if err := atomicWrite(m.paths.unit(relay.Name), []byte(clientUnit(m.paths, relay)), 0o644); err != nil {
+			return 0, 0, 0, err
+		}
+		units = append(units, unitName(relay.Name))
+	}
+	for _, entry := range entries {
+		if err := m.writeFRPSConfig(entry); err != nil {
+			return 0, 0, 0, err
+		}
+		if err := atomicWrite(m.paths.entryUnit(entry.Name), []byte(entryUnit(m.paths, entry)), 0o644); err != nil {
+			return 0, 0, 0, err
+		}
+		units = append(units, entryUnitName(entry.Name))
+	}
+	for _, balancer := range balancers {
+		if err := atomicWrite(m.paths.balancerUnit(balancer.Name), []byte(balancerUnit(balancer)), 0o644); err != nil {
+			return 0, 0, 0, err
+		}
+		units = append(units, balancerUnitName(balancer.Name))
+	}
+	if _, err := runCommand(false, "systemctl", "daemon-reload"); err != nil {
+		return 0, 0, 0, err
+	}
+	if restart {
+		for _, unit := range units {
+			if _, err := runCommand(true, "systemctl", "is-active", "--quiet", unit); err == nil {
+				if _, err := runCommand(false, "systemctl", "restart", unit); err != nil {
+					return 0, 0, 0, err
+				}
+			}
+		}
+	}
+	return len(relays), len(entries), len(balancers), nil
+}
+
 func (m *Manager) writeFRPCConfig(relay Relay) error {
 	proxyProtocol := ""
 	if relay.ProxyProtocol {
@@ -124,9 +177,14 @@ func (m *Manager) writeFRPCConfig(relay Relay) error {
 serverPort = %d
 auth.method = "token"
 auth.token = %s
+log.to = "console"
+log.level = "warn"
+log.disablePrintColor = true
 transport.protocol = "tcp"
 transport.tcpMux = false
 transport.poolCount = 128
+transport.dialServerTimeout = 5
+transport.dialServerKeepalive = 30
 transport.tls.enable = true
 loginFailExit = true
 
@@ -137,6 +195,10 @@ localIP = %s
 localPort = %d
 remotePort = %d
 %s
+healthCheck.type = "tcp"
+healthCheck.timeoutSeconds = 3
+healthCheck.maxFailed = 3
+healthCheck.intervalSeconds = 10
 `, tomlString(relay.EntryHost), relay.ControlPort, tomlString(relay.AuthToken),
 		tomlString(relay.Name), tomlString(relay.TargetHost), relay.TargetPort, relay.ListenPort, proxyProtocol)
 	return atomicWrite(m.paths.frpcConfig(relay.Name), []byte(config), 0o600)
@@ -148,8 +210,12 @@ bindPort = %d
 proxyBindAddr = %s
 auth.method = "token"
 auth.token = %s
+log.to = "console"
+log.level = "warn"
+log.disablePrintColor = true
 transport.tcpMux = false
 transport.maxPoolCount = 10000
+transport.tcpKeepalive = 30
 transport.tls.force = true
 `, route.ControlPort, tomlString(route.ListenHost), tomlString(route.AuthToken))
 	return atomicWrite(m.paths.frpsConfig(route.Name), []byte(config), 0o600)
@@ -166,8 +232,9 @@ StartLimitIntervalSec=0
 Type=simple
 ExecStart=%s -c %s
 Restart=always
-RestartSec=3
+RestartSec=1
 LimitNOFILE=1048576
+TasksMax=infinity
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
@@ -189,8 +256,9 @@ StartLimitIntervalSec=0
 Type=simple
 ExecStart=%s -c %s
 Restart=always
-RestartSec=3
+RestartSec=1
 LimitNOFILE=1048576
+TasksMax=infinity
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

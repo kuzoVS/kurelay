@@ -69,12 +69,21 @@ func TestFRPConfigsDisableTCPMux(t *testing.T) {
 		if !strings.Contains(content, "transport.tcpMux = false") {
 			t.Fatal("tcpMux was not disabled")
 		}
+		if !strings.Contains(content, `log.level = "warn"`) {
+			t.Fatal("FRP high-volume info logging was not disabled")
+		}
 	}
 	if !strings.Contains(client, "transport.tls.enable = true") || !strings.Contains(server, "transport.tls.force = true") {
 		t.Fatal("FRP transport TLS was not enforced")
 	}
 	if !strings.Contains(client, "transport.poolCount = 128") {
 		t.Fatal("FRP client connection pool was not configured")
+	}
+	if !strings.Contains(client, "transport.dialServerKeepalive = 30") || !strings.Contains(server, "transport.tcpKeepalive = 30") {
+		t.Fatal("FRP TCP keepalive was not configured")
+	}
+	if !strings.Contains(client, `healthCheck.type = "tcp"`) || !strings.Contains(client, "healthCheck.maxFailed = 3") {
+		t.Fatal("FRP backend health check was not configured")
 	}
 	if !strings.Contains(server, "transport.maxPoolCount = 10000") {
 		t.Fatal("FRP server connection pool limit was not configured")

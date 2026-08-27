@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 - 2026-08-27
+
+- Added TCP keepalive on balancer client/backend sockets and FRP control/work connections.
+- Added FRP TCP health checks for local Xray backends.
+- Added an exponential backend circuit breaker with immediate connection failover.
+- Replaced per-connection success logs with one-minute traffic and failure counters.
+- Rate-limited repeated dial and copy errors to protect journald under outages.
+- Reduced FRP and systemd recovery delay and raised the service task ceiling.
+- Added `kuzrelay refresh [--restart]` to migrate existing managed configs and units.
+
 ## 1.3.1 - 2026-08-27
 
 - Replaced Remnawave-triggered balancer restarts with in-process SIGHUP reloads.

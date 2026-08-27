@@ -28,6 +28,7 @@ Usage:
   kuzrelay balance-remnawave [options] NAME BACKEND=NODE...
   kuzrelay remnawave-sync [--dry-run] [NAME]
   kuzrelay remnawave-enable|remnawave-disable|remnawave-status
+  kuzrelay refresh [--restart]
   kuzrelay update [--check] [--version VERSION] [--force]
   kuzrelay update-enable|update-disable
   kuzrelay list | entry-list | doctor
@@ -107,6 +108,21 @@ func runCLI(m *Manager, args []string) error {
 			return err
 		}
 		return m.disableUpdates()
+	case "refresh":
+		flags := flag.NewFlagSet(command, flag.ContinueOnError)
+		restart := flags.Bool("restart", false, "restart active FRP services after regenerating files")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if len(flags.Args()) != 0 {
+			return errors.New("refresh accepts options only")
+		}
+		relays, entries, balancers, err := m.refreshManagedFiles(*restart)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("refreshed: relays=%d entries=%d balancers=%d restart=%t\n", relays, entries, balancers, *restart)
+		return nil
 	case "remnawave-init":
 		flags := flag.NewFlagSet(command, flag.ContinueOnError)
 		token := flags.String("token", os.Getenv("REMNAWAVE_API_TOKEN"), "Remnawave API token (or REMNAWAVE_API_TOKEN)")

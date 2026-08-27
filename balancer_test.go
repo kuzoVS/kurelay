@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"net"
 	"testing"
 )
@@ -114,6 +115,35 @@ func TestBackendRouterHotUpdate(t *testing.T) {
 	})
 	if got := router.order(); got[0] != second {
 		t.Fatalf("reloaded priority is %v", got)
+	}
+}
+
+func TestFailureLoggingIsRateLimited(t *testing.T) {
+	for _, value := range []uint64{1, 5, 100, 200} {
+		if !shouldLogFailure(value) {
+			t.Fatalf("failure %d should be logged", value)
+		}
+	}
+	for _, value := range []uint64{6, 99, 101} {
+		if shouldLogFailure(value) {
+			t.Fatalf("failure %d should be rate limited", value)
+		}
+	}
+}
+
+func TestBackendCircuitBreakerPrefersHealthyFallback(t *testing.T) {
+	first, second := "127.0.0.1:10001", "127.0.0.1:10002"
+	router := newBackendRouter(Balancer{
+		Policy: "priority", Backends: []string{first, second},
+		Weights: map[string]int{first: 1, second: 1}, DialTimeout: 1,
+	})
+	router.markDialResult(first, errors.New("unreachable"))
+	if got := router.order(); len(got) != 2 || got[0] != second || got[1] != first {
+		t.Fatalf("circuit breaker order is %v", got)
+	}
+	router.markDialResult(first, nil)
+	if got := router.order(); got[0] != first {
+		t.Fatalf("recovered backend order is %v", got)
 	}
 }
 

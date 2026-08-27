@@ -9,7 +9,9 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"sort"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -167,9 +169,11 @@ func portAvailableOn(host string, port int) bool {
 }
 
 type backendTarget struct {
-	endpoint string
-	weight   int
-	current  int
+	endpoint   string
+	weight     int
+	current    int
+	failures   int
+	retryAfter time.Time
 }
 
 type backendRouter struct {
@@ -178,6 +182,39 @@ type backendRouter struct {
 	backends []backendTarget
 	next     uint64
 	timeout  time.Duration
+}
+
+type balancerMetrics struct {
+	active        atomic.Int64
+	accepted      atomic.Uint64
+	acceptErrors  atomic.Uint64
+	dialFailures  atomic.Uint64
+	copyErrors    atomic.Uint64
+	uplinkBytes   atomic.Uint64
+	downlinkBytes atomic.Uint64
+}
+
+type copyResult struct {
+	bytes int64
+	err   error
+}
+
+func configureTCPConnection(connection net.Conn) {
+	tcp, ok := connection.(*net.TCPConn)
+	if !ok {
+		return
+	}
+	_ = tcp.SetNoDelay(true)
+	_ = tcp.SetKeepAliveConfig(net.KeepAliveConfig{
+		Enable:   true,
+		Idle:     30 * time.Second,
+		Interval: 10 * time.Second,
+		Count:    3,
+	})
+}
+
+func shouldLogFailure(count uint64) bool {
+	return count <= 5 || count%100 == 0
 }
 
 func newBackendRouter(b Balancer) *backendRouter {
@@ -210,14 +247,31 @@ func (r *backendRouter) update(b Balancer) {
 func (r *backendRouter) order() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	now := time.Now()
 	available := make([]int, 0, len(r.backends))
+	quarantined := make([]int, 0, len(r.backends))
 	for index := range r.backends {
-		if r.backends[index].weight > 0 {
+		if r.backends[index].weight <= 0 {
+			continue
+		}
+		if now.Before(r.backends[index].retryAfter) {
+			quarantined = append(quarantined, index)
+		} else {
 			available = append(available, index)
 		}
 	}
-	if len(available) == 0 {
+	if len(available) == 0 && len(quarantined) == 0 {
 		return nil
+	}
+	sort.SliceStable(quarantined, func(left, right int) bool {
+		return r.backends[quarantined[left]].retryAfter.Before(r.backends[quarantined[right]].retryAfter)
+	})
+	if len(available) == 0 {
+		result := make([]string, 0, len(quarantined))
+		for _, index := range quarantined {
+			result = append(result, r.backends[index].endpoint)
+		}
+		return result
 	}
 	selectedPosition := 0
 	if r.policy == "priority" {
@@ -242,12 +296,39 @@ func (r *backendRouter) order() []string {
 		selectedPosition = int(r.next % uint64(len(available)))
 		r.next++
 	}
-	result := make([]string, 0, len(available))
+	result := make([]string, 0, len(available)+len(quarantined))
 	for offset := range available {
 		index := available[(selectedPosition+offset)%len(available)]
 		result = append(result, r.backends[index].endpoint)
 	}
+	for _, index := range quarantined {
+		result = append(result, r.backends[index].endpoint)
+	}
 	return result
+}
+
+func (r *backendRouter) markDialResult(endpoint string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for index := range r.backends {
+		backend := &r.backends[index]
+		if backend.endpoint != endpoint {
+			continue
+		}
+		if err == nil {
+			backend.failures = 0
+			backend.retryAfter = time.Time{}
+			return
+		}
+		backend.failures++
+		exponent := min(backend.failures-1, 5)
+		backoff := time.Second * time.Duration(1<<exponent)
+		if backoff > 30*time.Second {
+			backoff = 30 * time.Second
+		}
+		backend.retryAfter = time.Now().Add(backoff)
+		return
+	}
 }
 
 func (r *backendRouter) dial() (net.Conn, string, error) {
@@ -262,8 +343,10 @@ func (r *backendRouter) dial() (net.Conn, string, error) {
 	for _, backend := range ordered {
 		connection, err := net.DialTimeout("tcp", backend, timeout)
 		if err == nil {
+			r.markDialResult(backend, nil)
 			return connection, backend, nil
 		}
+		r.markDialResult(backend, err)
 		failures = append(failures, fmt.Errorf("%s: %w", backend, err))
 	}
 	return nil, "", errors.Join(failures...)
@@ -284,6 +367,16 @@ func serveBalancer(b Balancer, reload func() (Balancer, error)) error {
 	}
 	log.Printf("balancer=%s listen=%s policy=%s backends=%v weights=%v proxy_protocol=%t", b.Name, b.listen(), policy, b.Backends, b.Weights, b.ProxyProtocol)
 	router := newBackendRouter(b)
+	metrics := &balancerMetrics{}
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			log.Printf("balancer=%s metrics active=%d accepted=%d accept_errors=%d dial_failures=%d copy_errors=%d uplink_bytes=%d downlink_bytes=%d",
+				b.Name, metrics.active.Load(), metrics.accepted.Load(), metrics.acceptErrors.Load(), metrics.dialFailures.Load(),
+				metrics.copyErrors.Load(), metrics.uplinkBytes.Load(), metrics.downlinkBytes.Load())
+		}
+	}()
 	reloadSignals := make(chan os.Signal, 1)
 	signal.Notify(reloadSignals, syscall.Signal(1))
 	defer signal.Stop(reloadSignals)
@@ -309,17 +402,32 @@ func serveBalancer(b Balancer, reload func() (Balancer, error)) error {
 	for {
 		client, err := listener.Accept()
 		if err != nil {
+			if networkError, ok := err.(net.Error); ok && networkError.Temporary() {
+				failures := metrics.acceptErrors.Add(1)
+				if shouldLogFailure(failures) {
+					log.Printf("balancer=%s accept_failure=%d error=%v", b.Name, failures, err)
+				}
+				time.Sleep(time.Second)
+				continue
+			}
 			return err
 		}
 		go func() {
 			defer client.Close()
+			metrics.accepted.Add(1)
+			metrics.active.Add(1)
+			defer metrics.active.Add(-1)
+			configureTCPConnection(client)
 			backend, selected, err := router.dial()
 			if err != nil {
-				log.Printf("balancer=%s client=%s error=%v", b.Name, client.RemoteAddr(), err)
+				failures := metrics.dialFailures.Add(1)
+				if shouldLogFailure(failures) {
+					log.Printf("balancer=%s client=%s dial_failure=%d error=%v", b.Name, client.RemoteAddr(), failures, err)
+				}
 				_ = client.Close()
 				return
 			}
-			log.Printf("balancer=%s client=%s backend=%s", b.Name, client.RemoteAddr(), selected)
+			configureTCPConnection(backend)
 			if b.ProxyProtocol {
 				if err := writeProxyV2Header(backend, client.RemoteAddr(), client.LocalAddr()); err != nil {
 					log.Printf("balancer=%s client=%s backend=%s proxy_protocol_error=%v", b.Name, client.RemoteAddr(), selected, err)
@@ -327,7 +435,15 @@ func serveBalancer(b Balancer, reload func() (Balancer, error)) error {
 					return
 				}
 			}
-			proxyConnections(client, backend)
+			uplink, downlink := proxyConnections(client, backend)
+			metrics.uplinkBytes.Add(uint64(uplink.bytes))
+			metrics.downlinkBytes.Add(uint64(downlink.bytes))
+			if uplink.err != nil || downlink.err != nil {
+				failures := metrics.copyErrors.Add(1)
+				if shouldLogFailure(failures) {
+					log.Printf("balancer=%s client=%s backend=%s copy_error=%d uplink_error=%v downlink_error=%v", b.Name, client.RemoteAddr(), selected, failures, uplink.err, downlink.err)
+				}
+			}
 		}()
 	}
 }
@@ -370,18 +486,26 @@ func writeProxyV2Header(destination io.Writer, sourceAddr, destinationAddr net.A
 	return nil
 }
 
-func proxyConnections(left, right net.Conn) {
+func proxyConnections(left, right net.Conn) (copyResult, copyResult) {
 	defer left.Close()
 	defer right.Close()
-	done := make(chan struct{}, 1)
+	uplinkDone := make(chan copyResult, 1)
 	go func() {
-		_, _ = io.Copy(right, left)
+		bytes, err := io.Copy(right, left)
 		closeWrite(right)
-		done <- struct{}{}
+		uplinkDone <- copyResult{bytes: bytes, err: normalizeCopyError(err)}
 	}()
-	_, _ = io.Copy(left, right)
+	bytes, err := io.Copy(left, right)
 	closeWrite(left)
-	<-done
+	uplink := <-uplinkDone
+	return uplink, copyResult{bytes: bytes, err: normalizeCopyError(err)}
+}
+
+func normalizeCopyError(err error) error {
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
 }
 
 func closeWrite(connection net.Conn) {
